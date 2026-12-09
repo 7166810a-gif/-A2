@@ -15,7 +15,7 @@ import androidx.room.RoomDatabase
         PlaylistTrackEntity::class,
         LyricsEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class RhythmDatabase : RoomDatabase() {
@@ -31,7 +31,7 @@ abstract class RhythmDatabase : RoomDatabase() {
                     context.applicationContext,
                     RhythmDatabase::class.java,
                     "rhythm_local.db"
-                ).build().also { INSTANCE = it }
+                ).fallbackToDestructiveMigration().build().also { INSTANCE = it }
             }
         }
     }

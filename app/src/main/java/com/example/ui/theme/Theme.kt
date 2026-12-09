@@ -66,9 +66,18 @@ val RhythmShapes = Shapes(
 @Composable
 fun RhythmTheme(
     darkTheme: Boolean = true,
+    accentThemeId: String = "gold",
     content: @Composable () -> Unit
 ) {
-    val colors = if (darkTheme) RhythmDarkColorScheme else RhythmLightColorScheme
+    val baseColors = if (darkTheme) RhythmDarkColorScheme else RhythmLightColorScheme
+    val dynamicPrimary = when (accentThemeId) {
+        "blue" -> androidx.compose.ui.graphics.Color(0xFF3D7AF5)
+        "purple" -> androidx.compose.ui.graphics.Color(0xFF9D4EDD)
+        "emerald" -> androidx.compose.ui.graphics.Color(0xFF2EC4B6)
+        "ruby" -> androidx.compose.ui.graphics.Color(0xFFE63946)
+        else -> if (darkTheme) AmberPrimary else AmberPrimaryLight
+    }
+    val colors = baseColors.copy(primary = dynamicPrimary)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
             colorScheme = colors,

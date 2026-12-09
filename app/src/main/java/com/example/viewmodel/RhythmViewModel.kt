@@ -181,6 +181,8 @@ class RhythmViewModel(application: Application) : AndroidViewModel(application) 
                 detectedStyleTags = detectedTags,
                 userStyleTags = userTags,
                 isLiked = behavior?.isLiked ?: false,
+                isDisliked = behavior?.isDisliked ?: false,
+                affinityScore = 50,
                 playCount = behavior?.playCount ?: 0,
                 skipCount = behavior?.skipCount ?: 0,
                 lastPlayedAt = behavior?.lastPlayedAt ?: 0L,
@@ -190,17 +192,23 @@ class RhythmViewModel(application: Application) : AndroidViewModel(application) 
                 duplicateGroupKey = dupKey
             )
         }
-        TagFixer.markDuplicates(built)
+        val centroid = RecommendationEngine.computeTasteCentroid(built)
+        val withAffinity = built.map { t ->
+            val aff = RecommendationEngine.calculateAffinityScore(t, centroid)
+            t.copy(affinityScore = aff)
+        }
+        TagFixer.markDuplicates(withAffinity)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allTracksWithDuplicates: StateFlow<List<Track>> = combinedRawTracks
 
-    val visibleTracks: StateFlow<List<Track>> = combinedRawTracks
-        .combine(MutableStateFlow(Unit)) { tracks, _ ->
-            playbackManager.updateTrackCatalog(tracks)
-            tracks.filter { !it.isDuplicateHidden }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val visibleTracks: StateFlow<List<Track>> = combine(
+        combinedRawTracks,
+        settings
+    ) { tracks, setts ->
+        playbackManager.updateTrackCatalog(tracks)
+        tracks.filter { !it.isDuplicateHidden && (!setts.hideDislikedFromLibrary || !it.isDisliked) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val duplicateCount: StateFlow<Int> = combinedRawTracks
         .combine(MutableStateFlow(Unit)) { tracks, _ -> tracks.count { it.isDuplicateHidden } }
@@ -298,9 +306,14 @@ class RhythmViewModel(application: Application) : AndroidViewModel(application) 
 
     val homeRecommendations: StateFlow<HomeRecommendations> = combine(
         visibleTracks,
-        artistProfiles
-    ) { tracks, artists ->
-        RecommendationEngine.buildHomeRecommendations(tracks, artists)
+        artistProfiles,
+        settings
+    ) { tracks, artists, setts ->
+        val vibes = setts.preferredVibesCsv.split(",")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .toSet()
+        RecommendationEngine.buildHomeRecommendations(tracks, artists, vibes, setts.preferredBpmCategory)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -464,8 +477,17 @@ class RhythmViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val current = dao.getBehavior(track.id) ?: TrackBehaviorEntity(trackId = track.id)
             val nextLiked = !current.isLiked
-            dao.upsertBehavior(current.copy(isLiked = nextLiked))
+            dao.upsertBehavior(current.copy(isLiked = nextLiked, isDisliked = if (nextLiked) false else current.isDisliked))
             _snackbarMessage.tryEmit(if (nextLiked) "נוסף לשירים שאהבתם" else "הוסר מהאהובים")
+        }
+    }
+
+    fun toggleDislike(track: Track) {
+        viewModelScope.launch {
+            val current = dao.getBehavior(track.id) ?: TrackBehaviorEntity(trackId = track.id)
+            val nextDisliked = !current.isDisliked
+            dao.upsertBehavior(current.copy(isDisliked = nextDisliked, isLiked = if (nextDisliked) false else current.isLiked))
+            _snackbarMessage.tryEmit(if (nextDisliked) "סומן כפחות מתאים — יופחת מהמלצות" else "בוטל הסימון כפחות מתאים")
         }
     }
 
@@ -731,5 +753,33 @@ class RhythmViewModel(application: Application) : AndroidViewModel(application) 
     fun clearCrashLogs() {
         CrashReporter.clearAllLogs(context)
         _snackbarMessage.tryEmit("יומן הקריסות נוקה")
+    }
+
+    fun setAccentTheme(themeId: String) {
+        viewModelScope.launch { settingsRepo.setAccentTheme(themeId) }
+    }
+
+    fun setLyricsFontSize(fontSizeId: String) {
+        viewModelScope.launch { settingsRepo.setLyricsFontSize(fontSizeId) }
+    }
+
+    fun setStopAtTrackEnd(enabled: Boolean) {
+        playbackManager.setStopAtTrackEnd(enabled)
+        viewModelScope.launch { settingsRepo.setStopAtTrackEnd(enabled) }
+    }
+
+    fun setHideDislikedFromLibrary(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setHideDislikedFromLibrary(enabled) }
+    }
+
+    fun setPreferredVibes(vibes: List<String>) {
+        viewModelScope.launch {
+            settingsRepo.setPreferredVibes(vibes)
+            _snackbarMessage.tryEmit("העדפות הטעם עודכנו בהצלחה")
+        }
+    }
+
+    fun setPreferredBpmCategory(category: String) {
+        viewModelScope.launch { settingsRepo.setPreferredBpmCategory(category) }
     }
 }

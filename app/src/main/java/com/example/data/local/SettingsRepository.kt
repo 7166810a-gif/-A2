@@ -31,6 +31,12 @@ class SettingsRepository(private val context: Context) {
         val BASS_BOOST = intPreferencesKey("bass_boost")
         val VIRTUALIZER = intPreferencesKey("virtualizer")
         val REVERB_PRESET = intPreferencesKey("reverb_preset")
+        val ACCENT_THEME_ID = stringPreferencesKey("accent_theme_id")
+        val LYRICS_FONT_SIZE_ID = stringPreferencesKey("lyrics_font_size_id")
+        val STOP_AT_TRACK_END = booleanPreferencesKey("stop_at_track_end")
+        val HIDE_DISLIKED = booleanPreferencesKey("hide_disliked")
+        val PREFERRED_VIBES_CSV = stringPreferencesKey("preferred_vibes_csv")
+        val PREFERRED_BPM_CATEGORY = stringPreferencesKey("preferred_bpm_category")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -57,7 +63,13 @@ class SettingsRepository(private val context: Context) {
             eqBandLevelsMb = bands,
             bassBoostStrength = prefs[Keys.BASS_BOOST] ?: 0,
             virtualizerStrength = prefs[Keys.VIRTUALIZER] ?: 0,
-            reverbPreset = prefs[Keys.REVERB_PRESET] ?: 0
+            reverbPreset = prefs[Keys.REVERB_PRESET] ?: 0,
+            accentThemeId = prefs[Keys.ACCENT_THEME_ID] ?: "gold",
+            lyricsFontSizeId = prefs[Keys.LYRICS_FONT_SIZE_ID] ?: "MEDIUM",
+            stopAtTrackEnd = prefs[Keys.STOP_AT_TRACK_END] ?: false,
+            hideDislikedFromLibrary = prefs[Keys.HIDE_DISLIKED] ?: false,
+            preferredVibesCsv = prefs[Keys.PREFERRED_VIBES_CSV] ?: "",
+            preferredBpmCategory = prefs[Keys.PREFERRED_BPM_CATEGORY] ?: "ALL"
         )
     }
 
@@ -108,5 +120,29 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.VIRTUALIZER] = virtualizer.coerceIn(0, 1000)
             prefs[Keys.REVERB_PRESET] = reverbPreset.coerceIn(0, 4)
         }
+    }
+
+    suspend fun setAccentTheme(themeId: String) {
+        context.settingsDataStore.edit { it[Keys.ACCENT_THEME_ID] = themeId }
+    }
+
+    suspend fun setLyricsFontSize(fontSizeId: String) {
+        context.settingsDataStore.edit { it[Keys.LYRICS_FONT_SIZE_ID] = fontSizeId }
+    }
+
+    suspend fun setStopAtTrackEnd(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.STOP_AT_TRACK_END] = enabled }
+    }
+
+    suspend fun setHideDislikedFromLibrary(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.HIDE_DISLIKED] = enabled }
+    }
+
+    suspend fun setPreferredVibes(vibes: List<String>) {
+        context.settingsDataStore.edit { it[Keys.PREFERRED_VIBES_CSV] = vibes.distinct().joinToString(",") }
+    }
+
+    suspend fun setPreferredBpmCategory(category: String) {
+        context.settingsDataStore.edit { it[Keys.PREFERRED_BPM_CATEGORY] = category }
     }
 }

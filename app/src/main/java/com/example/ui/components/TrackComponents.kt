@@ -19,31 +19,43 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -129,7 +141,9 @@ fun TrackRow(
     modifier: Modifier = Modifier,
     lyricSnippet: String? = null,
     extraMenuActionLabel: String? = null,
-    onExtraMenuAction: (() -> Unit)? = null
+    onExtraMenuAction: (() -> Unit)? = null,
+    onToggleDislike: () -> Unit = {},
+    onInspectAudio: () -> Unit = {}
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -261,14 +275,17 @@ fun TrackRow(
                     expanded = menuExpanded,
                     onDismiss = { menuExpanded = false },
                     isLiked = track.isLiked,
+                    isDisliked = track.isDisliked,
                     onPlay = onClick,
                     onPlayNext = onPlayNext,
                     onAddToQueue = onAddToQueue,
                     onToggleLike = onToggleLike,
+                    onToggleDislike = onToggleDislike,
                     onAddToPlaylist = onAddToPlaylist,
                     onRateArtistAndTags = onRateArtistAndTags,
                     onEditTags = onEditTags,
                     onImportLyrics = onImportLyrics,
+                    onInspectAudio = onInspectAudio,
                     extraActionLabel = extraMenuActionLabel,
                     onExtraAction = onExtraMenuAction
                 )
@@ -290,6 +307,9 @@ fun TrackOverflowMenu(
     onRateArtistAndTags: () -> Unit,
     onEditTags: () -> Unit,
     onImportLyrics: () -> Unit,
+    isDisliked: Boolean = false,
+    onToggleDislike: (() -> Unit)? = null,
+    onInspectAudio: (() -> Unit)? = null,
     extraActionLabel: String? = null,
     onExtraAction: (() -> Unit)? = null
 ) {
@@ -319,6 +339,19 @@ fun TrackOverflowMenu(
             },
             onClick = { onDismiss(); onToggleLike() }
         )
+        if (onToggleDislike != null) {
+            DropdownMenuItem(
+                text = { Text(if (isDisliked) "בטל 'פחות שירים כאלו'" else "פחות שירים כאלו (לא לטעמי)") },
+                leadingIcon = {
+                    Icon(
+                        if (isDisliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                        null,
+                        tint = if (isDisliked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                onClick = { onDismiss(); onToggleDislike() }
+            )
+        }
         DropdownMenuItem(
             text = { Text("הוסף לפלייליסט") },
             leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
@@ -339,6 +372,13 @@ fun TrackOverflowMenu(
             leadingIcon = { Icon(Icons.Filled.Lyrics, null) },
             onClick = { onDismiss(); onImportLyrics() }
         )
+        if (onInspectAudio != null) {
+            DropdownMenuItem(
+                text = { Text("ניתוח שמע וסולם (Inspector)") },
+                leadingIcon = { Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.primary) },
+                onClick = { onDismiss(); onInspectAudio() }
+            )
+        }
         if (extraActionLabel != null && onExtraAction != null) {
             DropdownMenuItem(
                 text = { Text(extraActionLabel) },
@@ -713,4 +753,293 @@ fun formatDurationMs(ms: Long): String {
     val min = totalSec / 60L
     val sec = totalSec % 60L
     return "%d:%02d".format(min, sec)
+}
+
+@Composable
+fun AudioTechnicalInspectorDialog(
+    track: Track,
+    onDismiss: () -> Unit
+) {
+    val scrollState = rememberScrollState()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Analytics,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text("ניתוח שמע ומוזיקולוגיה")
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Header track info
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ArtworkImage(
+                            albumId = track.albumId,
+                            contentDescription = track.title,
+                            modifier = Modifier.size(52.dp),
+                            cornerRadius = 10.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = track.artist,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = track.album.ifBlank { "אלבום ללא שם" },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Affinity Score / Taste match
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "התאמה לטעם שלך (Affinity)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${track.affinityScore}%",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { track.affinityScore / 100f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                        )
+                        Text(
+                            text = if (track.isDisliked) "סומן כלא לטעמי (מופחת מאוד בהמלצות)"
+                            else if (track.isLiked) "מסומן בלייק + השמעות מרובות"
+                            else "מחושב לפי האזנות, דילוגים, סגנונות וסולמות מועדפים",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // Musical Scale & Shtieger / Maqam
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.GraphicEq,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "סולם ושטייגער / מקאם",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        val scaleFamily = track.internalScaleFamily
+                        if (scaleFamily != null) {
+                            Text(
+                                text = scaleFamily.displayNameHe,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                text = "משפחה מוזיקלית • סוג: ${if (scaleFamily.isJewishOrOriental) "יהודי / מזרחי מסורתי" else "מערבי קלאסי"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "משמש כסיגנל פנימי מקומי למיקסים, אלבומים מותאמים ושילוב חכם בדף הבית.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        } else {
+                            Text(
+                                text = "השיר נמצא בתור לניתוח אודיו מקומי על גבי המכשיר.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                // Audio Features: Energy, Loudness dBFS, BPM
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "מאפייני סאונד וקצב",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        val energy = track.energy ?: 0.5f
+                        val loudness = track.loudnessDb
+                        val bpm = track.bpm
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("רמת אנרגיה:", style = MaterialTheme.typography.bodySmall)
+                            Text("${(energy * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                        }
+                        LinearProgressIndicator(
+                            progress = { energy.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("עוצמת שמע RMS ממוצעת:", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                if (loudness != null) "%.1f dBFS".format(loudness) else "לא נמדד",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("מהירות משוערת (BPM):", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                if (bpm != null && bpm > 0f) "${bpm.toInt()} BPM" else "זיהוי אוטומטי",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // File & Technical Info
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "פרטי קובץ ואחסון",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            text = "משך: ${formatDurationMs(track.durationMs)}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            text = "מילים מסונכרנות (.lrc): ${if (track.hasSyncedLyrics) "קיים ✓" else "לא הוזן"}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (track.filePath.isNotBlank()) {
+                            Text(
+                                text = "נתיב: ${track.filePath}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("הבנתי")
+            }
+        }
+    )
 }

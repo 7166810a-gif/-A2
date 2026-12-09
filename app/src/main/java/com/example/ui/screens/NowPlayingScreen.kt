@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Replay10
@@ -53,10 +55,17 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.ui.unit.sp
+import com.example.data.model.LyricsFontSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -122,8 +131,11 @@ fun NowPlayingScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
+    onSetPitchSemitones: (Int) -> Unit = {},
     onStartSleepTimer: (Int) -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onToggleStopAtTrackEnd: (Boolean) -> Unit = {},
+    lyricsFontSizeId: String = "medium",
     onToggleLike: (Track) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueItem: (Int) -> Unit,
@@ -156,6 +168,7 @@ fun NowPlayingScreen(
     var sideTab by remember { mutableIntStateOf(0) } // 0=Lyrics, 1=Queue for tablets
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showAcousticDnaDialog by remember { mutableStateOf(false) }
+    var showPitchDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -247,6 +260,7 @@ fun NowPlayingScreen(
                             onToggleShuffle = onToggleShuffle,
                             onCycleRepeat = onCycleRepeat,
                             onSetPlaybackSpeed = onSetPlaybackSpeed,
+                            onOpenPitchDialog = { showPitchDialog = true },
                             onOpenSleepTimer = { showSleepTimerDialog = true },
                             onOpenAcousticDna = { showAcousticDnaDialog = true },
                             onToggleLike = { onToggleLike(track) },
@@ -274,6 +288,7 @@ fun NowPlayingScreen(
                                 track = track,
                                 positionMs = playbackState.positionMs,
                                 artPalette = artPalette,
+                                lyricsFontSizeId = lyricsFontSizeId,
                                 onSeekTo = onSeekTo,
                                 onImportLyricsFile = { onImportLyricsFile(track) },
                                 onSavePlainLyrics = { text -> onSavePlainLyrics(track.id, text) }
@@ -323,6 +338,7 @@ fun NowPlayingScreen(
                         onToggleShuffle = onToggleShuffle,
                         onCycleRepeat = onCycleRepeat,
                         onSetPlaybackSpeed = onSetPlaybackSpeed,
+                        onOpenPitchDialog = { showPitchDialog = true },
                         onOpenSleepTimer = { showSleepTimerDialog = true },
                         onOpenAcousticDna = { showAcousticDnaDialog = true },
                         onToggleLike = { onToggleLike(track) },
@@ -333,6 +349,7 @@ fun NowPlayingScreen(
                         track = track,
                         positionMs = playbackState.positionMs,
                         artPalette = artPalette,
+                        lyricsFontSizeId = lyricsFontSizeId,
                         onSeekTo = onSeekTo,
                         onImportLyricsFile = { onImportLyricsFile(track) },
                         onSavePlainLyrics = { text -> onSavePlainLyrics(track.id, text) }
@@ -353,6 +370,7 @@ fun NowPlayingScreen(
     if (showSleepTimerDialog) {
         SleepTimerDialog(
             remainingMs = playbackState.sleepTimerRemainingMs,
+            stopAtTrackEnd = playbackState.stopAtTrackEnd,
             onDismiss = { showSleepTimerDialog = false },
             onSelectMinutes = { mins ->
                 onStartSleepTimer(mins)
@@ -361,7 +379,16 @@ fun NowPlayingScreen(
             onCancelTimer = {
                 onCancelSleepTimer()
                 showSleepTimerDialog = false
-            }
+            },
+            onToggleStopAtTrackEnd = onToggleStopAtTrackEnd
+        )
+    }
+
+    if (showPitchDialog) {
+        PitchShiftDialog(
+            currentSemitones = playbackState.pitchSemitones,
+            onSetPitch = onSetPitchSemitones,
+            onDismiss = { showPitchDialog = false }
         )
     }
 
@@ -387,6 +414,7 @@ private fun PlayerControlsPane(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
+    onOpenPitchDialog: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenAcousticDna: () -> Unit,
     onToggleLike: () -> Unit,
@@ -631,6 +659,25 @@ private fun PlayerControlsPane(
                 label = { Text("${playbackState.playbackSpeed}x") },
                 modifier = Modifier.testTag("playback_speed_chip")
             )
+            val pitchSemi = playbackState.pitchSemitones
+            AssistChip(
+                onClick = onOpenPitchDialog,
+                leadingIcon = { Icon(Icons.Filled.Tune, null, modifier = Modifier.size(16.dp)) },
+                label = {
+                    Text(
+                        if (pitchSemi == 0) "סולם 0"
+                        else if (pitchSemi > 0) "+$pitchSemi טון"
+                        else "$pitchSemi טון"
+                    )
+                },
+                colors = if (pitchSemi != 0) {
+                    AssistChipDefaults.assistChipColors(
+                        labelColor = MaterialTheme.colorScheme.primary,
+                        leadingIconContentColor = MaterialTheme.colorScheme.primary
+                    )
+                } else AssistChipDefaults.assistChipColors(),
+                modifier = Modifier.testTag("pitch_shifter_chip")
+            )
             AssistChip(
                 onClick = onOpenSleepTimer,
                 leadingIcon = { Icon(Icons.Filled.Bedtime, null, modifier = Modifier.size(16.dp)) },
@@ -668,23 +715,68 @@ private fun PlayerControlsPane(
 @Composable
 private fun SleepTimerDialog(
     remainingMs: Long?,
+    stopAtTrackEnd: Boolean,
     onDismiss: () -> Unit,
     onSelectMinutes: (Int) -> Unit,
-    onCancelTimer: () -> Unit
+    onCancelTimer: () -> Unit,
+    onToggleStopAtTrackEnd: (Boolean) -> Unit
 ) {
     val options = listOf(10, 15, 30, 45, 60)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("טיימר שינה") },
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Filled.Bedtime, null, tint = MaterialTheme.colorScheme.primary)
+                Text("טיימר שינה וכיבוי")
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    color = if (stopAtTrackEnd) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleStopAtTrackEnd(!stopAtTrackEnd) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "עצור בסיום שיר זה",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "משהה את הנגן מיד בסיום השיר המתנגן כעת",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = stopAtTrackEnd,
+                            onCheckedChange = { onToggleStopAtTrackEnd(it) }
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
                 if (remainingMs != null) {
                     Text(
-                        "נותרו ${formatDurationMs(remainingMs)} עד להשהיה אוטומטית",
+                        "טיימר פעיל: נותרו ${formatDurationMs(remainingMs)}",
                         color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
                     )
                 }
+                Text("כיבוי לפי זמן:", style = MaterialTheme.typography.labelMedium)
                 options.forEach { mins ->
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -704,11 +796,129 @@ private fun SleepTimerDialog(
         },
         confirmButton = {
             if (remainingMs != null) {
-                Button(onClick = onCancelTimer) { Text("בטל טיימר") }
+                Button(onClick = onCancelTimer) { Text("בטל טיימר זמן") }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("סגור") }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PitchShiftDialog(
+    currentSemitones: Int,
+    onSetPitch: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var semitones by remember { mutableIntStateOf(currentSemitones) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Filled.Tune, null, tint = MaterialTheme.colorScheme.primary)
+                Text("שינוי סולם / טון בנגן (Key Pitch)")
+            }
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = if (semitones == 0) "סולם מקורי (0)"
+                    else if (semitones > 0) "+$semitones חצאי טונים (#)"
+                    else "$semitones חצאי טונים (♭)",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (semitones != 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "משנה את גובה הצליל (Key Shifter) ללא פגיעה במהירות השיר. מעולה לשירה בצוותא ולהתאמת סולם קולי.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { if (semitones > -6) semitones-- },
+                        enabled = semitones > -6,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.RemoveCircleOutline,
+                            contentDescription = "הנמך חצי טון",
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+
+                    Text(
+                        text = if (semitones > 0) "+$semitones" else "$semitones",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+
+                    IconButton(
+                        onClick = { if (semitones < 6) semitones++ },
+                        enabled = semitones < 6,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AddCircleOutline,
+                            contentDescription = "הגבה חצי טון",
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    (-6..6).forEach { semi ->
+                        FilterChip(
+                            selected = semi == semitones,
+                            onClick = { semitones = semi },
+                            label = {
+                                Text(
+                                    when {
+                                        semi > 0 -> "+$semi"
+                                        semi == 0 -> "0"
+                                        else -> "$semi"
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                onSetPitch(semitones)
+                onDismiss()
+            }) {
+                Text("החל")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                onSetPitch(0)
+                onDismiss()
+            }) {
+                Text("איפוס למקורי")
+            }
         }
     )
 }
@@ -787,6 +997,7 @@ private fun LyricsPane(
     track: Track,
     positionMs: Long,
     artPalette: DynamicArtPalette,
+    lyricsFontSizeId: String = "medium",
     onSeekTo: (Long) -> Unit,
     onImportLyricsFile: () -> Unit,
     onSavePlainLyrics: (String) -> Unit
@@ -798,6 +1009,9 @@ private fun LyricsPane(
     }
     val listState = rememberLazyListState()
     var showEditDialog by remember { mutableStateOf(false) }
+    val baseFontSizeSp = remember(lyricsFontSizeId) {
+        LyricsFontSize.fromId(lyricsFontSizeId).spSize
+    }
 
     LaunchedEffect(activeIdx) {
         if (activeIdx >= 0 && syncedLines.isNotEmpty()) {
@@ -853,6 +1067,7 @@ private fun LyricsPane(
                         Text(
                             text = line.text,
                             style = if (isActive) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
+                            fontSize = (if (isActive) (baseFontSizeSp + 4) else baseFontSizeSp).sp,
                             fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                             color = if (isActive) artPalette.primaryGlow else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                             textAlign = TextAlign.Center,
@@ -878,6 +1093,7 @@ private fun LyricsPane(
                         Text(
                             text = LrcParser.extractPlainLyrics(raw),
                             style = MaterialTheme.typography.bodyLarge,
+                            fontSize = baseFontSizeSp.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )

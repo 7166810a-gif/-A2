@@ -10,5 +10,7 @@ data class TrackActionHandlers(
     val onAddToPlaylist: (Track) -> Unit,
     val onRateArtistAndTags: (Track) -> Unit,
     val onEditTags: (Track) -> Unit,
-    val onImportLyrics: (Track) -> Unit
+    val onImportLyrics: (Track) -> Unit,
+    val onToggleDislike: (Track) -> Unit = {},
+    val onInspectAudio: (Track) -> Unit = {}
 )

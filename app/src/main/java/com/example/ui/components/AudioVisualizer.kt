@@ -16,6 +16,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -74,6 +76,65 @@ fun KineticSpectrumVisualizer(
                 alpha = if (isPlaying) 0.92f else 0.45f
             )
         }
+    }
+}
+
+@Composable
+fun HarmonicWaveformVisualizer(
+    isPlaying: Boolean,
+    bpm: Float,
+    primaryColor: Color,
+    secondaryColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "wave")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wave_phase"
+    )
+
+    Canvas(modifier = modifier) {
+        val width = size.width
+        val height = size.height
+        val midY = height / 2f
+        val path1 = Path()
+        val path2 = Path()
+
+        path1.moveTo(0f, midY)
+        path2.moveTo(0f, midY)
+
+        val steps = 100
+        for (i in 0..steps) {
+            val x = (i.toFloat() / steps) * width
+            val norm = i.toFloat() / steps
+            val amplitude = if (isPlaying) (height * 0.35f) else (height * 0.08f)
+            val y1 = midY + amplitude * sin(norm * 4f * PI.toFloat() + phase) * sin(norm * PI.toFloat())
+            val y2 = midY + amplitude * 0.7f * sin(norm * 6f * PI.toFloat() - phase * 1.5f) * sin(norm * PI.toFloat())
+
+            if (i == 0) {
+                path1.moveTo(x, y1)
+                path2.moveTo(x, y2)
+            } else {
+                path1.lineTo(x, y1)
+                path2.lineTo(x, y2)
+            }
+        }
+
+        drawPath(
+            path = path1,
+            color = primaryColor,
+            style = Stroke(width = 3.5f)
+        )
+        drawPath(
+            path = path2,
+            color = secondaryColor.copy(alpha = 0.7f),
+            style = Stroke(width = 2.5f)
+        )
     }
 }
 

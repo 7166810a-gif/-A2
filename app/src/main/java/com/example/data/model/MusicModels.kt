@@ -72,6 +72,8 @@ data class Track(
     val detectedStyleTags: List<String>,
     val userStyleTags: List<String>,
     val isLiked: Boolean,
+    val isDisliked: Boolean = false,
+    val affinityScore: Int = 50, // 0..100% computed taste match score
     val playCount: Int,
     val skipCount: Int,
     val lastPlayedAt: Long,
@@ -150,6 +152,27 @@ data class SearchResultItem(
     val matchedLyricSnippet: String? = null
 )
 
+enum class AccentTheme(val id: String, val labelHe: String, val primaryHex: Long) {
+    GOLD("gold", "זהב ירושלמי", 0xFFF5A623),
+    BLUE("blue", "כחול לילה", 0xFF3D7AF5),
+    PURPLE("purple", "סגול אולפן", 0xFF9D4EDD),
+    EMERALD("emerald", "ירוק אזמרגד", 0xFF2EC4B6),
+    RUBY("ruby", "אדום אודם", 0xFFE63946)
+}
+
+enum class LyricsFontSize(val id: String, val labelHe: String, val spSize: Int) {
+    SMALL("SMALL", "קטן", 14),
+    MEDIUM("MEDIUM", "רגיל", 16),
+    LARGE("LARGE", "גדול", 20),
+    HUGE("HUGE", "ענק", 24);
+
+    companion object {
+        fun fromId(id: String): LyricsFontSize {
+            return entries.find { it.id.equals(id, ignoreCase = true) } ?: MEDIUM
+        }
+    }
+}
+
 data class AppSettings(
     val volumeNormalizationEnabled: Boolean = true,
     val pauseAtZeroVolume: Boolean = true,
@@ -162,5 +185,11 @@ data class AppSettings(
     val eqBandLevelsMb: List<Int> = listOf(0, 0, 0, 0, 0),
     val bassBoostStrength: Int = 0, // 0..1000
     val virtualizerStrength: Int = 0, // 0..1000
-    val reverbPreset: Int = 0 // 0=none, 1=small room, 2=medium hall, 3=large hall, 4=plate
+    val reverbPreset: Int = 0, // 0=none, 1=small room, 2=medium hall, 3=large hall, 4=plate
+    val accentThemeId: String = "gold",
+    val lyricsFontSizeId: String = "MEDIUM",
+    val stopAtTrackEnd: Boolean = false,
+    val hideDislikedFromLibrary: Boolean = false,
+    val preferredVibesCsv: String = "",
+    val preferredBpmCategory: String = "ALL" // ALL, SLOW, MODERATE, FAST
 )

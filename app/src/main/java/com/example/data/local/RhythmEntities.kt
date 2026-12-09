@@ -22,6 +22,7 @@ data class TrackAnalysisEntity(
 data class TrackBehaviorEntity(
     @PrimaryKey val trackId: Long,
     val isLiked: Boolean = false,
+    val isDisliked: Boolean = false,
     val playCount: Int = 0,
     val skipCount: Int = 0,
     val lastPlayedAt: Long = 0L,

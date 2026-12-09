@@ -33,7 +33,9 @@ data class PlaybackUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val playbackSpeed: Float = 1.0f,
-    val sleepTimerRemainingMs: Long? = null
+    val pitchSemitones: Int = 0, // -6..+6 semitones
+    val sleepTimerRemainingMs: Long? = null,
+    val stopAtTrackEnd: Boolean = false
 )
 
 class PlaybackManager(
@@ -235,8 +237,21 @@ class PlaybackManager(
 
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.5f, 2.0f)
-        controller?.setPlaybackSpeed(clamped)
+        val pitchFactor = java.lang.Math.pow(2.0, _state.value.pitchSemitones / 12.0).toFloat()
+        controller?.playbackParameters = androidx.media3.common.PlaybackParameters(clamped, pitchFactor)
         _state.update { it.copy(playbackSpeed = clamped) }
+    }
+
+    fun setPitchSemitones(semitones: Int) {
+        val clamped = semitones.coerceIn(-6, 6)
+        val pitchFactor = java.lang.Math.pow(2.0, clamped / 12.0).toFloat()
+        val curSpeed = _state.value.playbackSpeed
+        controller?.playbackParameters = androidx.media3.common.PlaybackParameters(curSpeed, pitchFactor)
+        _state.update { it.copy(pitchSemitones = clamped) }
+    }
+
+    fun setStopAtTrackEnd(stop: Boolean) {
+        _state.update { it.copy(stopAtTrackEnd = stop) }
     }
 
     fun startSleepTimer(minutes: Int) {
@@ -284,6 +299,9 @@ class PlaybackManager(
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
                     checkAndRecordSkip()
+                } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && _state.value.stopAtTrackEnd) {
+                    ctrl.pause()
+                    _state.update { it.copy(isPlaying = false, stopAtTrackEnd = false) }
                 }
                 syncFromController(ctrl)
                 lastObservedTrack = _state.value.currentTrack
