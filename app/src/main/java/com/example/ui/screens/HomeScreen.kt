@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -47,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,9 +72,20 @@ import com.example.data.model.MoodType
 import com.example.data.model.Track
 import com.example.recommendation.HomeRecommendations
 import com.example.ui.components.ArtworkImage
+import com.example.ui.components.MiniPlayingBars
 import com.example.ui.components.TrackActionHandlers
 import com.example.ui.components.TrackRow
 import com.example.viewmodel.AnalysisProgress
+
+private enum class HomeVibeFilter(val labelHe: String, val moodType: MoodType?) {
+    ALL("הכל", null),
+    UPBEAT("קצבי", MoodType.UPBEAT),
+    CALM("מרגיע", MoodType.CALM),
+    HAPPY("שמח", MoodType.HAPPY),
+    FOCUS("ריכוז", MoodType.FOCUS),
+    NIGUNIM("נשמה וניגונים", MoodType.CALM),
+    RAP_ISRAELI("ראפ וישראלי", MoodType.UPBEAT)
+}
 
 @Composable
 fun HomeScreen(
@@ -118,18 +133,52 @@ fun HomeScreen(
         return
     }
 
+    var selectedTopFilter by rememberSaveable { mutableStateOf(HomeVibeFilter.ALL) }
+
+    val quickPickSource = remember(selectedTopFilter, tracks, recommendations.quickPicks, moodTracks) {
+        when (selectedTopFilter) {
+            HomeVibeFilter.ALL -> recommendations.quickPicks
+            HomeVibeFilter.NIGUNIM -> {
+                val filtered = tracks.filter { t ->
+                    t.internalScaleFamily?.isJewishOrOriental == true ||
+                        t.allStyleTags.any { tag ->
+                            "חסידי" in tag || "נשמה" in tag || "מזרחי" in tag || "פיוט" in tag
+                        }
+                }
+                (filtered + moodTracks + recommendations.quickPicks).distinctBy { it.id }
+            }
+            HomeVibeFilter.RAP_ISRAELI -> {
+                val filtered = tracks.filter { t ->
+                    t.allStyleTags.any { tag ->
+                        "ראפ" in tag || "ישראלי" in tag || "היפ" in tag
+                    }
+                }
+                (filtered + moodTracks + recommendations.quickPicks).distinctBy { it.id }
+            }
+            else -> {
+                if (moodTracks.isEmpty()) recommendations.quickPicks
+                else (moodTracks + recommendations.quickPicks).distinctBy { it.id }
+            }
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 110.dp),
+        contentPadding = PaddingValues(bottom = 114.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Atmospheric Hero Header
+        // Atmospheric Studio Hero Header
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(24.dp))
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                        shape = RoundedCornerShape(26.dp)
+                    )
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_hero_soundwave),
@@ -137,22 +186,36 @@ fun HomeScreen(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(172.dp)
+                        .height(180.dp)
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(172.dp)
+                        .height(180.dp)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.25f),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
+                                    Color.Black.copy(alpha = 0.20f),
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
                                 )
                             )
                         )
                         .padding(16.dp)
                 ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    ) {
+                        Text(
+                            text = "Offline AI · ${tracks.count { it.isAnalyzed }}/${tracks.size} נותחו",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+
                     Column(
                         modifier = Modifier.align(Alignment.BottomStart),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -164,7 +227,7 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${tracks.size} שירים מקומיים · פועל במכשיר ללא אינטרנט",
+                            text = "${tracks.size} שירים במכשיר · זיהוי קצב, גוון ואופי האזנה",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.85f)
                         )
@@ -185,14 +248,48 @@ fun HomeScreen(
                             OutlinedButton(
                                 onClick = onOpenEqualizer,
                                 shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color.White.copy(alpha = 0.08f)
+                                ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                             ) {
-                                Icon(Icons.Filled.GraphicEq, null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.GraphicEq, null, tint = Color.White, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("אקולייזר", color = Color.White)
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Top YouTube Music-style Filter Pills
+        item {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("home_vibe_filter_row")
+            ) {
+                items(HomeVibeFilter.entries) { filter ->
+                    val selected = filter == selectedTopFilter
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            selectedTopFilter = filter
+                            filter.moodType?.let(onSelectMood)
+                        },
+                        label = {
+                            Text(
+                                filter.labelHe,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    )
                 }
             }
         }
@@ -277,24 +374,45 @@ fun HomeScreen(
             }
         }
 
-        // Shelf 1: Quick Picks (חיוג מהיר)
-        if (HomeShelfType.QUICK_PICKS in visibleShelves && recommendations.quickPicks.isNotEmpty()) {
+        // Shelf 1: Speed Dial Quick Picks (חיוג מהיר - גריד עטיפות 3 בעמודה)
+        if (HomeShelfType.QUICK_PICKS in visibleShelves && quickPickSource.isNotEmpty()) {
             item {
-                ShelfHeader(title = "חיוג מהיר", subtitle = "שירים מותאמים להפעלה מיידית")
-                Column(modifier = Modifier.padding(horizontal = 4.dp)) {
-                    recommendations.quickPicks.take(5).forEach { track ->
-                        TrackRowFromHandlers(
-                            track = track,
-                            contextList = recommendations.quickPicks,
-                            isPlaying = track.id == currentPlayingTrackId,
-                            handlers = handlers
-                        )
+                ShelfHeader(
+                    title = if (selectedTopFilter == HomeVibeFilter.ALL) "חיוג מהיר" else "חיוג מהיר · ${selectedTopFilter.labelHe}",
+                    subtitle = "לחיצה אחת להפעלה מיידית מהספרייה שלך"
+                )
+                val gridTracks = quickPickSource.take(6)
+                val rows = gridTracks.chunked(3)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rows.forEach { rowTracks ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowTracks.forEach { track ->
+                                SpeedDialTile(
+                                    track = track,
+                                    contextList = quickPickSource,
+                                    isPlaying = track.id == currentPlayingTrackId,
+                                    handlers = handlers,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(3 - rowTracks.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // Shelf 2: Mixes (מיקסים בשבילך)
+        // Shelf 2: Mixes (מיקסים בשבילך עם קולאז' עטיפות 2x2)
         if (HomeShelfType.MIXES in visibleShelves && recommendations.mixes.isNotEmpty()) {
             item {
                 ShelfHeader(title = "מיקסים בשבילך", subtitle = "נבנו מההאזנות, הקצב והטעם שלך")
@@ -369,7 +487,7 @@ fun HomeScreen(
                 )
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
@@ -412,7 +530,7 @@ fun HomeScreen(
                                 onClick = { onPlayMix(topArtist.tracks) },
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Filled.PlayArrow, contentDescription = "נגן אמן")
                             }
@@ -479,6 +597,93 @@ fun HomeScreen(
 }
 
 @Composable
+private fun SpeedDialTile(
+    track: Track,
+    contextList: List<Track>,
+    isPlaying: Boolean,
+    handlers: TrackActionHandlers,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier
+            .aspectRatio(0.92f)
+            .border(
+                width = if (isPlaying) 1.5.dp else 0.dp,
+                color = if (isPlaying) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clickable { handlers.onPlayTrack(track, contextList) }
+            .testTag("speed_dial_${track.id}")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            ArtworkImage(
+                albumId = track.albumId,
+                contentDescription = track.title,
+                modifier = Modifier.fillMaxSize(),
+                cornerRadius = 16.dp
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.30f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.88f)
+                            )
+                        )
+                    )
+            )
+            Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                TrackRowCompactMore(track = track, contextList = contextList, handlers = handlers)
+            }
+            if (isPlaying) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(26.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        MiniPlayingBars(
+                            isPlaying = true,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = track.artist,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ShelfHeader(title: String, subtitle: String) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
         Text(
@@ -497,41 +702,95 @@ private fun ShelfHeader(title: String, subtitle: String) {
 @Composable
 private fun MixCard(mix: HomeMix, onClick: () -> Unit) {
     val gradients = listOf(
-        listOf(Color(0xFF3E2912), Color(0xFF1A1C2A)),
-        listOf(Color(0xFF47162A), Color(0xFF181928)),
-        listOf(Color(0xFF123B32), Color(0xFF161825)),
-        listOf(Color(0xFF28204B), Color(0xFF151724))
+        listOf(Color(0xFF422713), Color(0xFF161826)),
+        listOf(Color(0xFF4B162C), Color(0xFF171826)),
+        listOf(Color(0xFF103F35), Color(0xFF151824)),
+        listOf(Color(0xFF2B2152), Color(0xFF151724))
     )
     val colors = gradients[mix.accentIndex % gradients.size]
+    val collageAlbums = remember(mix.tracks) {
+        val distinct = mix.tracks.map { it.albumId }.distinct().take(4)
+        if (distinct.isEmpty()) listOf(0L, 0L, 0L, 0L)
+        else List(4) { idx -> distinct[idx % distinct.size] }
+    }
 
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier
-            .width(184.dp)
+            .width(196.dp)
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent)
     ) {
         Box(
             modifier = Modifier
                 .background(Brush.linearGradient(colors))
-                .padding(14.dp)
+                .padding(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(112.dp)
+                        .clip(RoundedCornerShape(14.dp))
                 ) {
-                    ArtworkImage(
-                        albumId = mix.tracks.firstOrNull { it.albumId > 0L }?.albumId ?: 0L,
-                        contentDescription = mix.title,
-                        modifier = Modifier.size(56.dp),
-                        cornerRadius = 12.dp
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            ArtworkImage(
+                                albumId = collageAlbums[0],
+                                contentDescription = mix.title,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize(),
+                                cornerRadius = 4.dp
+                            )
+                            ArtworkImage(
+                                albumId = collageAlbums[1],
+                                contentDescription = "",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize(),
+                                cornerRadius = 4.dp
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            ArtworkImage(
+                                albumId = collageAlbums[2],
+                                contentDescription = "",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize(),
+                                cornerRadius = 4.dp
+                            )
+                            ArtworkImage(
+                                albumId = collageAlbums[3],
+                                contentDescription = "",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize(),
+                                cornerRadius = 4.dp
+                            )
+                        }
+                    }
                     Surface(
                         color = MaterialTheme.colorScheme.primary,
                         shape = CircleShape,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .size(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -560,7 +819,8 @@ private fun MixCard(mix: HomeMix, onClick: () -> Unit) {
                 Text(
                     text = "${mix.tracks.size} שירים",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }

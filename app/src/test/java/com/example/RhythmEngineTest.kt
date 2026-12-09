@@ -5,6 +5,7 @@ import com.example.audio.LrcParser
 import com.example.audio.PlaylistSerializer
 import com.example.audio.ScaleDetector
 import com.example.audio.TagFixer
+import com.example.crash.CrashReporter
 import com.example.data.model.Playlist
 import com.example.data.model.ScaleFamily
 import com.example.data.model.Track
@@ -187,6 +188,39 @@ class RhythmEngineTest {
         val (jsonName, jsonImported) = PlaylistSerializer.importPlaylist(json, "גיבוי", listOf(t1, t2))
         assertEquals("מועדפים", jsonName)
         assertEquals(2, jsonImported.size)
+    }
+
+    @Test
+    fun `crash reporter builds structured record with accurate hebrew diagnostics hints`() {
+        val oomRecord = CrashReporter.buildRecord(
+            threadName = "main",
+            throwable = OutOfMemoryError("Bitmap allocation exceeded"),
+            isFatal = true,
+            sourceTag = "UncaughtException"
+        )
+        assertTrue(oomRecord.isFatal)
+        assertEquals("OutOfMemoryError", oomRecord.exceptionType)
+        assertTrue(oomRecord.hebrewHint().contains("זיכרון"))
+        assertTrue(oomRecord.formatFullReport().contains("FATAL"))
+        assertTrue(oomRecord.formatFullReport().contains("Bitmap allocation exceeded"))
+
+        val codecRecord = CrashReporter.buildRecord(
+            threadName = "AnalysisWorker",
+            throwable = IllegalStateException("MediaCodec decoder failed on corrupt mp3"),
+            isFatal = false,
+            sourceTag = "AudioAnalyzer"
+        )
+        assertFalse(codecRecord.isFatal)
+        assertTrue(codecRecord.hebrewHint().contains("פענוח"))
+        assertTrue(codecRecord.formatFullReport().contains("NON-FATAL (AudioAnalyzer)"))
+
+        val permRecord = CrashReporter.buildRecord(
+            threadName = "Scanner",
+            throwable = SecurityException("Missing READ_MEDIA_AUDIO"),
+            isFatal = false,
+            sourceTag = "MediaLibraryScanner"
+        )
+        assertTrue(permRecord.hebrewHint().contains("הרשאת גישה"))
     }
 
     private fun sampleTrack(

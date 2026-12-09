@@ -182,7 +182,8 @@ class PlaybackService : MediaSessionService() {
             enabled = currentSettings.eqEnabled,
             bandsMb = currentSettings.eqBandLevelsMb,
             bassBoostStrength = currentSettings.bassBoostStrength,
-            virtualizerStrength = currentSettings.virtualizerStrength
+            virtualizerStrength = currentSettings.virtualizerStrength,
+            reverbPreset = currentSettings.reverbPreset
         )
     }
 

@@ -30,6 +30,7 @@ class SettingsRepository(private val context: Context) {
         val EQ_BANDS_CSV = stringPreferencesKey("eq_bands_csv")
         val BASS_BOOST = intPreferencesKey("bass_boost")
         val VIRTUALIZER = intPreferencesKey("virtualizer")
+        val REVERB_PRESET = intPreferencesKey("reverb_preset")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -55,7 +56,8 @@ class SettingsRepository(private val context: Context) {
             eqPresetName = prefs[Keys.EQ_PRESET_NAME] ?: "רגיל",
             eqBandLevelsMb = bands,
             bassBoostStrength = prefs[Keys.BASS_BOOST] ?: 0,
-            virtualizerStrength = prefs[Keys.VIRTUALIZER] ?: 0
+            virtualizerStrength = prefs[Keys.VIRTUALIZER] ?: 0,
+            reverbPreset = prefs[Keys.REVERB_PRESET] ?: 0
         )
     }
 
@@ -95,7 +97,8 @@ class SettingsRepository(private val context: Context) {
         presetName: String,
         bandsMb: List<Int>,
         bassBoost: Int,
-        virtualizer: Int
+        virtualizer: Int,
+        reverbPreset: Int = 0
     ) {
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.EQ_ENABLED] = enabled
@@ -103,6 +106,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.EQ_BANDS_CSV] = bandsMb.joinToString(",")
             prefs[Keys.BASS_BOOST] = bassBoost.coerceIn(0, 1000)
             prefs[Keys.VIRTUALIZER] = virtualizer.coerceIn(0, 1000)
+            prefs[Keys.REVERB_PRESET] = reverbPreset.coerceIn(0, 4)
         }
     }
 }

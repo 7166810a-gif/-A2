@@ -161,5 +161,6 @@ data class AppSettings(
     val eqPresetName: String = "רגיל",
     val eqBandLevelsMb: List<Int> = listOf(0, 0, 0, 0, 0),
     val bassBoostStrength: Int = 0, // 0..1000
-    val virtualizerStrength: Int = 0 // 0..1000
+    val virtualizerStrength: Int = 0, // 0..1000
+    val reverbPreset: Int = 0 // 0=none, 1=small room, 2=medium hall, 3=large hall, 4=plate
 )

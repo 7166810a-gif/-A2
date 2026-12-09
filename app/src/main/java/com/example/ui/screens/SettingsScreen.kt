@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +43,7 @@ fun SettingsScreen(
     settings: AppSettings,
     pendingTagFixesCount: Int,
     duplicateCount: Int,
+    crashCount: Int,
     onToggleHomeShelf: (HomeShelfType, Boolean) -> Unit,
     onSetVolumeNormalization: (Boolean) -> Unit,
     onSetPauseAtZeroVolume: (Boolean) -> Unit,
@@ -48,6 +52,9 @@ fun SettingsScreen(
     onSetDarkTheme: (Boolean) -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenTagFixer: () -> Unit,
+    onOpenCrashDiagnostics: () -> Unit,
+    onOpenTasteInsights: () -> Unit,
+    onOpenAbout: () -> Unit,
     onRescanLibrary: () -> Unit,
     onImportAudioFiles: () -> Unit,
     modifier: Modifier = Modifier
@@ -195,6 +202,44 @@ fun SettingsScreen(
                     checked = settings.darkTheme,
                     onCheckedChange = onSetDarkTheme
                 )
+            }
+        }
+
+        // Taste Insights & About
+        item {
+            SectionTitle("טעם אישי ואודות")
+            SettingsCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenTasteInsights)
+                        .padding(vertical = 8.dp)
+                        .testTag("open_taste_insights"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Analytics, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("מרכז זיהוי טעם ו-DNA אקוסטי", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("צפו במדדי האזנה, קצב ממוצע וניתוח העדפות סגנוניות", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenAbout)
+                        .padding(vertical = 8.dp)
+                        .testTag("open_about_screen"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Star, null, tint = MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("אודות Rhythm (ספרדי גאה)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("על פיוטים, מקאמים, שטייגערים ויוצרי האפליקציה", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
 

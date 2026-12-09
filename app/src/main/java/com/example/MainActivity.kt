@@ -65,6 +65,8 @@ import com.example.ui.components.ArtistRatingAndTagsDialog
 import com.example.ui.components.ManualTagEditDialog
 import com.example.ui.components.MiniPlayerBar
 import com.example.ui.components.TrackActionHandlers
+import com.example.ui.screens.AboutScreen
+import com.example.ui.screens.CrashDiagnosticsScreen
 import com.example.ui.screens.EqualizerScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LibraryDetail
@@ -73,6 +75,7 @@ import com.example.ui.screens.NowPlayingScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TagFixerScreen
+import com.example.ui.screens.TasteInsightsScreen
 import com.example.ui.theme.RhythmTheme
 import com.example.viewmodel.RhythmViewModel
 
@@ -88,7 +91,7 @@ enum class MainDestination(
 }
 
 enum class OverlayScreen {
-    NONE, NOW_PLAYING, EQUALIZER, TAG_FIXER
+    NONE, NOW_PLAYING, EQUALIZER, TAG_FIXER, CRASH_DIAGNOSTICS, ABOUT, TASTE_INSIGHTS
 }
 
 class MainActivity : ComponentActivity() {
@@ -120,6 +123,7 @@ fun RhythmAppRoot(viewModel: RhythmViewModel) {
     val tagProposals by viewModel.tagProposals.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val analysisProgress by viewModel.analysisProgress.collectAsStateWithLifecycle()
+    val crashRecords by viewModel.crashRecords.collectAsStateWithLifecycle()
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -248,7 +252,8 @@ fun RhythmAppRoot(viewModel: RhythmViewModel) {
                                     progressFraction = (playbackState.positionMs.toFloat() / dur.toFloat()),
                                     onOpenNowPlaying = { activeOverlay = OverlayScreen.NOW_PLAYING },
                                     onTogglePlayPause = { viewModel.playbackManager.togglePlayPause() },
-                                    onNext = { viewModel.playbackManager.next(userInitiated = true) }
+                                    onNext = { viewModel.playbackManager.next(userInitiated = true) },
+                                    onPrevious = { viewModel.playbackManager.previous() }
                                 )
                             }
                             NavigationBar {
@@ -392,6 +397,7 @@ fun RhythmAppRoot(viewModel: RhythmViewModel) {
                                 settings = settings,
                                 pendingTagFixesCount = tagProposals.size,
                                 duplicateCount = duplicateCount,
+                                crashCount = crashRecords.size,
                                 onToggleHomeShelf = { shelf, visible -> viewModel.toggleHomeShelf(shelf, visible) },
                                 onSetVolumeNormalization = { viewModel.setVolumeNormalization(it) },
                                 onSetPauseAtZeroVolume = { viewModel.setPauseAtZeroVolume(it) },
@@ -400,6 +406,9 @@ fun RhythmAppRoot(viewModel: RhythmViewModel) {
                                 onSetDarkTheme = { viewModel.setDarkTheme(it) },
                                 onOpenEqualizer = { activeOverlay = OverlayScreen.EQUALIZER },
                                 onOpenTagFixer = { activeOverlay = OverlayScreen.TAG_FIXER },
+                                onOpenCrashDiagnostics = { activeOverlay = OverlayScreen.CRASH_DIAGNOSTICS },
+                                onOpenTasteInsights = { activeOverlay = OverlayScreen.TASTE_INSIGHTS },
+                                onOpenAbout = { activeOverlay = OverlayScreen.ABOUT },
                                 onRescanLibrary = { viewModel.scanLibrary() },
                                 onImportAudioFiles = { audioPickerLauncher.launch(arrayOf("audio/*")) },
                                 modifier = contentModifier
@@ -418,6 +427,7 @@ fun RhythmAppRoot(viewModel: RhythmViewModel) {
                                     onOpenNowPlaying = { activeOverlay = OverlayScreen.NOW_PLAYING },
                                     onTogglePlayPause = { viewModel.playbackManager.togglePlayPause() },
                                     onNext = { viewModel.playbackManager.next(userInitiated = true) },
+                                    onPrevious = { viewModel.playbackManager.previous() },
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .widthIn(max = 640.dp)
@@ -445,6 +455,9 @@ fun RhythmAppRoot(viewModel: RhythmViewModel) {
                                 onSeekBy = { viewModel.playbackManager.seekBy(it) },
                                 onToggleShuffle = { viewModel.playbackManager.toggleShuffle() },
                                 onCycleRepeat = { viewModel.playbackManager.cycleRepeat() },
+                                onSetPlaybackSpeed = { viewModel.playbackManager.setPlaybackSpeed(it) },
+                                onStartSleepTimer = { viewModel.playbackManager.startSleepTimer(it) },
+                                onCancelSleepTimer = { viewModel.playbackManager.cancelSleepTimer() },
                                 onToggleLike = { viewModel.toggleLike(it) },
                                 onMoveQueueItem = { from, to -> viewModel.playbackManager.moveQueueItem(from, to) },
                                 onRemoveQueueItem = { idx -> viewModel.playbackManager.removeQueueItem(idx) },
@@ -465,13 +478,9 @@ fun RhythmAppRoot(viewModel: RhythmViewModel) {
                         ) {
                             EqualizerScreen(
                                 settings = settings,
-                                onBack = {
-                                    activeOverlay = if (playbackState.currentTrack != null) {
-                                        OverlayScreen.NONE
-                                    } else OverlayScreen.NONE
-                                },
-                                onUpdateEq = { enabled, preset, bands, bass, virt ->
-                                    viewModel.updateEqualizer(enabled, preset, bands, bass, virt)
+                                onBack = { activeOverlay = OverlayScreen.NONE },
+                                onUpdateEq = { enabled, preset, bands, bass, virt, reverb ->
+                                    viewModel.updateEqualizer(enabled, preset, bands, bass, virt, reverb)
                                 },
                                 onToggleNormalization = { viewModel.setVolumeNormalization(it) }
                             )
@@ -487,6 +496,41 @@ fun RhythmAppRoot(viewModel: RhythmViewModel) {
                                 writeTagsToFiles = settings.writeTagsToFiles,
                                 onBack = { activeOverlay = OverlayScreen.NONE },
                                 onApplySelected = { viewModel.applyTagProposals(it) }
+                            )
+                        }
+
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = activeOverlay == OverlayScreen.CRASH_DIAGNOSTICS,
+                            enter = slideInVertically { it },
+                            exit = slideOutVertically { it }
+                        ) {
+                            CrashDiagnosticsScreen(
+                                records = crashRecords,
+                                onBack = { activeOverlay = OverlayScreen.NONE },
+                                onClearLogs = { viewModel.clearCrashLogs() }
+                            )
+                        }
+
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = activeOverlay == OverlayScreen.TASTE_INSIGHTS,
+                            enter = slideInVertically { it },
+                            exit = slideOutVertically { it }
+                        ) {
+                            TasteInsightsScreen(
+                                tracks = tracks,
+                                artists = artists,
+                                recommendations = homeRecommendations,
+                                onBack = { activeOverlay = OverlayScreen.NONE }
+                            )
+                        }
+
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = activeOverlay == OverlayScreen.ABOUT,
+                            enter = slideInVertically { it },
+                            exit = slideOutVertically { it }
+                        ) {
+                            AboutScreen(
+                                onBack = { activeOverlay = OverlayScreen.NONE }
                             )
                         }
                     }

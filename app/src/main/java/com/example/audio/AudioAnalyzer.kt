@@ -5,6 +5,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import com.example.crash.CrashReporter
 import com.example.data.model.ScaleEstimate
 import com.example.data.model.ScaleFamily
 import kotlinx.coroutines.Dispatchers
@@ -172,7 +173,8 @@ class AudioAnalyzer(private val context: Context) {
             }
 
             return DecodedPcm(outputSamples.toFloatArray(), sampleRate)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            CrashReporter.recordNonFatal("AudioAnalyzer", t)
             return null
         } finally {
             runCatching { codec?.stop() }

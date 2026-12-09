@@ -31,7 +31,9 @@ data class PlaybackUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
-    val repeatMode: Int = Player.REPEAT_MODE_OFF
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val playbackSpeed: Float = 1.0f,
+    val sleepTimerRemainingMs: Long? = null
 )
 
 class PlaybackManager(
@@ -46,6 +48,7 @@ class PlaybackManager(
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var tickerJob: Job? = null
+    private var sleepTimerJob: Job? = null
     private var trackMap: Map<Long, Track> = emptyMap()
     private var lastObservedTrack: Track? = null
     private var maxObservedPositionMs: Long = 0L
@@ -70,6 +73,8 @@ class PlaybackManager(
     fun disconnect() {
         tickerJob?.cancel()
         tickerJob = null
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
         controller = null
@@ -226,6 +231,40 @@ class PlaybackManager(
             else -> Player.REPEAT_MODE_OFF
         }
         _state.update { it.copy(repeatMode = ctrl.repeatMode) }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        controller?.setPlaybackSpeed(clamped)
+        _state.update { it.copy(playbackSpeed = clamped) }
+    }
+
+    fun startSleepTimer(minutes: Int) {
+        sleepTimerJob?.cancel()
+        if (minutes <= 0) {
+            _state.update { it.copy(sleepTimerRemainingMs = null) }
+            return
+        }
+        val totalMs = minutes * 60_000L
+        _state.update { it.copy(sleepTimerRemainingMs = totalMs) }
+        sleepTimerJob = scope.launch(Dispatchers.Main) {
+            var remaining = totalMs
+            while (remaining > 0L && isActive) {
+                delay(1000L)
+                remaining = (remaining - 1000L).coerceAtLeast(0L)
+                _state.update { it.copy(sleepTimerRemainingMs = remaining) }
+            }
+            if (isActive && remaining == 0L) {
+                controller?.pause()
+                _state.update { it.copy(sleepTimerRemainingMs = null, isPlaying = false) }
+            }
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        _state.update { it.copy(sleepTimerRemainingMs = null) }
     }
 
     private fun checkAndRecordSkip() {

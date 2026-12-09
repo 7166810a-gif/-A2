@@ -10,6 +10,8 @@ import com.example.audio.Id3TagWriter
 import com.example.audio.LrcParser
 import com.example.audio.PlaylistSerializer
 import com.example.audio.TagFixer
+import com.example.crash.CrashRecord
+import com.example.crash.CrashReporter
 import com.example.data.MediaLibraryScanner
 import com.example.data.ScannedAudioFile
 import com.example.data.local.ArtistPrefEntity
@@ -36,6 +38,7 @@ import com.example.playback.PlaybackManager
 import com.example.playback.PlaybackUiState
 import com.example.recommendation.HomeRecommendations
 import com.example.recommendation.RecommendationEngine
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -78,6 +81,8 @@ class RhythmViewModel(application: Application) : AndroidViewModel(application) 
     val snackbarMessage = _snackbarMessage.asSharedFlow()
 
     private var analysisJob: Job? = null
+
+    val crashRecords: StateFlow<List<CrashRecord>> = CrashReporter.records
 
     val settings: StateFlow<AppSettings> = settingsRepo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
@@ -388,7 +393,11 @@ class RhythmViewModel(application: Application) : AndroidViewModel(application) 
     private fun startBackgroundAnalysis(files: List<ScannedAudioFile>) {
         if (files.isEmpty()) return
         analysisJob?.cancel()
-        analysisJob = viewModelScope.launch(Dispatchers.Default) {
+        val handler = CoroutineExceptionHandler { _, throwable ->
+            CrashReporter.recordNonFatal("AnalysisWorker", throwable)
+            _analysisProgress.value = _analysisProgress.value.copy(isRunning = false)
+        }
+        analysisJob = viewModelScope.launch(Dispatchers.Default + handler) {
             val existingIds = dao.getAllAnalysisOnce().map { it.trackId }.toSet()
             val pending = files.filter { it.id !in existingIds }
             val total = files.size
@@ -711,10 +720,16 @@ class RhythmViewModel(application: Application) : AndroidViewModel(application) 
         presetName: String,
         bandsMb: List<Int>,
         bassBoost: Int,
-        virtualizer: Int
+        virtualizer: Int,
+        reverbPreset: Int
     ) {
         viewModelScope.launch {
-            settingsRepo.updateEqualizer(enabled, presetName, bandsMb, bassBoost, virtualizer)
+            settingsRepo.updateEqualizer(enabled, presetName, bandsMb, bassBoost, virtualizer, reverbPreset)
         }
+    }
+
+    fun clearCrashLogs() {
+        CrashReporter.clearAllLogs(context)
+        _snackbarMessage.tryEmit("יומן הקריסות נוקה")
     }
 }

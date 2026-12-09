@@ -3,6 +3,7 @@ package com.example.playback
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import androidx.media3.exoplayer.ExoPlayer
 import kotlin.math.pow
@@ -39,6 +40,7 @@ class AudioEffectsController {
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var presetReverb: PresetReverb? = null
     private var currentSessionId: Int = 0
 
     var bandFrequenciesHz: List<Int> = listOf(60, 230, 910, 3600, 14000)
@@ -60,13 +62,15 @@ class AudioEffectsController {
         runCatching { bassBoost = BassBoost(0, sessionId) }
         runCatching { virtualizer = Virtualizer(0, sessionId) }
         runCatching { loudnessEnhancer = LoudnessEnhancer(sessionId) }
+        runCatching { presetReverb = PresetReverb(0, sessionId) }
     }
 
     fun applyEqualizer(
         enabled: Boolean,
         bandsMb: List<Int>,
         bassBoostStrength: Int,
-        virtualizerStrength: Int
+        virtualizerStrength: Int,
+        reverbPreset: Int = 0
     ) {
         runCatching {
             equalizer?.let { eq ->
@@ -96,6 +100,19 @@ class AudioEffectsController {
                 if (virt.strengthSupported) {
                     virt.setStrength(virtualizerStrength.coerceIn(0, 1000).toShort())
                 }
+            }
+        }
+        runCatching {
+            presetReverb?.let { rev ->
+                val targetPreset = when (reverbPreset) {
+                    1 -> PresetReverb.PRESET_SMALLROOM
+                    2 -> PresetReverb.PRESET_MEDIUMHALL
+                    3 -> PresetReverb.PRESET_LARGEHALL
+                    4 -> PresetReverb.PRESET_PLATE
+                    else -> PresetReverb.PRESET_NONE
+                }
+                rev.preset = targetPreset
+                rev.enabled = enabled && reverbPreset > 0
             }
         }
     }
@@ -141,10 +158,12 @@ class AudioEffectsController {
         runCatching { bassBoost?.release() }
         runCatching { virtualizer?.release() }
         runCatching { loudnessEnhancer?.release() }
+        runCatching { presetReverb?.release() }
         equalizer = null
         bassBoost = null
         virtualizer = null
         loudnessEnhancer = null
+        presetReverb = null
         currentSessionId = 0
     }
 }

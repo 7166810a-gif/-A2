@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -45,13 +47,21 @@ import kotlin.math.roundToInt
 fun EqualizerScreen(
     settings: AppSettings,
     onBack: () -> Unit,
-    onUpdateEq: (enabled: Boolean, presetName: String, bandsMb: List<Int>, bassBoost: Int, virtualizer: Int) -> Unit,
+    onUpdateEq: (
+        enabled: Boolean,
+        presetName: String,
+        bandsMb: List<Int>,
+        bassBoost: Int,
+        virtualizer: Int,
+        reverbPreset: Int
+    ) -> Unit,
     onToggleNormalization: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
 
     val bandLabels = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
+    val reverbLabels = listOf("ללא", "חדר קטן", "אולם בינוני", "אולם גדול", "אצטדיון")
     val bands = List(5) { idx -> settings.eqBandLevelsMb.getOrElse(idx) { 0 } }
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
@@ -64,7 +74,9 @@ fun EqualizerScreen(
             .padding(bottom = 110.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -72,7 +84,7 @@ fun EqualizerScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "חזרה")
                 }
-                Text("אקולייזר משודרג ועיבוד צליל", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("אקולייזר אולפן ועיבוד צליל", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
             Switch(
                 checked = settings.eqEnabled,
@@ -82,25 +94,25 @@ fun EqualizerScreen(
                         settings.eqPresetName,
                         bands,
                         settings.bassBoostStrength,
-                        settings.virtualizerStrength
+                        settings.virtualizerStrength,
+                        settings.reverbPreset
                     )
                 },
                 modifier = Modifier.testTag("eq_master_switch")
             )
         }
 
-        // Frequency response curve visualization
+        // Frequency response curve with glowing under-fill
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .height(145.dp)
+                .height(165.dp)
         ) {
-            Canvas(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(18.dp)) {
                 val midY = size.height / 2f
-                // Zero dB line + +/- grid lines
                 drawLine(gridColor, Offset(0f, midY), Offset(size.width, midY), strokeWidth = 2f)
                 drawLine(gridColor, Offset(0f, size.height * 0.2f), Offset(size.width, size.height * 0.2f), strokeWidth = 1f)
                 drawLine(gridColor, Offset(0f, size.height * 0.8f), Offset(size.width, size.height * 0.8f), strokeWidth = 1f)
@@ -112,7 +124,7 @@ fun EqualizerScreen(
                     Offset(x, y)
                 }
 
-                val path = Path().apply {
+                val curvePath = Path().apply {
                     moveTo(points.first().x, points.first().y)
                     for (i in 0 until points.lastIndex) {
                         val p0 = points[i]
@@ -122,14 +134,36 @@ fun EqualizerScreen(
                     }
                 }
 
+                val fillPath = Path().apply {
+                    addPath(curvePath)
+                    lineTo(points.last().x, size.height)
+                    lineTo(points.first().x, size.height)
+                    close()
+                }
+
                 drawPath(
-                    path = path,
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            primaryColor.copy(alpha = if (settings.eqEnabled) 0.34f else 0.10f),
+                            Color.Transparent
+                        )
+                    )
+                )
+
+                drawPath(
+                    path = curvePath,
                     brush = Brush.horizontalGradient(listOf(primaryColor, secondaryColor)),
-                    style = Stroke(width = 7f, cap = StrokeCap.Round)
+                    style = Stroke(width = 7f, cap = StrokeCap.Round),
+                    alpha = if (settings.eqEnabled) 1f else 0.45f
                 )
 
                 points.forEach { pt ->
-                    drawCircle(color = primaryColor, radius = 9f, center = pt)
+                    drawCircle(
+                        color = primaryColor.copy(alpha = if (settings.eqEnabled) 1f else 0.5f),
+                        radius = 10f,
+                        center = pt
+                    )
                 }
             }
         }
@@ -137,7 +171,7 @@ fun EqualizerScreen(
         Spacer(Modifier.height(14.dp))
 
         Text(
-            "פריסטים מותאמים",
+            "פריסטים מקצועיים",
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
@@ -155,7 +189,8 @@ fun EqualizerScreen(
                             preset.nameHe,
                             preset.bandOffsetsMb,
                             preset.bassBoost,
-                            preset.virtualizer
+                            preset.virtualizer,
+                            settings.reverbPreset
                         )
                     },
                     label = { Text(preset.nameHe) }
@@ -165,7 +200,6 @@ fun EqualizerScreen(
 
         Spacer(Modifier.height(14.dp))
 
-        // 5-band sliders
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(18.dp),
@@ -201,7 +235,8 @@ fun EqualizerScreen(
                                     "מותאם אישית",
                                     next,
                                     settings.bassBoostStrength,
-                                    settings.virtualizerStrength
+                                    settings.virtualizerStrength,
+                                    settings.reverbPreset
                                 )
                             },
                             valueRange = -1500f..1500f
@@ -213,7 +248,7 @@ fun EqualizerScreen(
 
         Spacer(Modifier.height(14.dp))
 
-        // Bass Boost & Surround Virtualizer
+        // Bass Boost, Virtualizer & Room Reverb
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(18.dp),
@@ -229,7 +264,7 @@ fun EqualizerScreen(
                 Slider(
                     value = settings.bassBoostStrength.toFloat(),
                     onValueChange = { valInt ->
-                        onUpdateEq(true, settings.eqPresetName, bands, valInt.roundToInt(), settings.virtualizerStrength)
+                        onUpdateEq(true, settings.eqPresetName, bands, valInt.roundToInt(), settings.virtualizerStrength, settings.reverbPreset)
                     },
                     valueRange = 0f..1000f
                 )
@@ -241,16 +276,28 @@ fun EqualizerScreen(
                 Slider(
                     value = settings.virtualizerStrength.toFloat(),
                     onValueChange = { valInt ->
-                        onUpdateEq(true, settings.eqPresetName, bands, settings.bassBoostStrength, valInt.roundToInt())
+                        onUpdateEq(true, settings.eqPresetName, bands, settings.bassBoostStrength, valInt.roundToInt(), settings.reverbPreset)
                     },
                     valueRange = 0f..1000f
                 )
+
+                Text("הדהוד מרחבי (Reverb)", style = MaterialTheme.typography.titleSmall)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(reverbLabels) { idx, label ->
+                        FilterChip(
+                            selected = settings.reverbPreset == idx,
+                            onClick = {
+                                onUpdateEq(true, settings.eqPresetName, bands, settings.bassBoostStrength, settings.virtualizerStrength, idx)
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
             }
         }
 
         Spacer(Modifier.height(14.dp))
 
-        // Volume Normalization toggle
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(18.dp),

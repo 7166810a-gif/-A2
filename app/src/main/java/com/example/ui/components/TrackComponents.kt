@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -160,14 +163,13 @@ fun TrackRow(
                         modifier = Modifier
                             .size(52.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f)),
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.52f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.GraphicEq,
-                            contentDescription = "מתנגן כעת",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
+                        MiniPlayingBars(
+                            isPlaying = true,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -354,25 +356,52 @@ fun MiniPlayerBar(
     onOpenNowPlaying: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
+    onPrevious: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val artPalette = rememberAnimatedArtworkPalette(track.albumId)
+    var dragAccum by remember { mutableStateOf(0f) }
+
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
-        shape = RoundedCornerShape(18.dp),
+        tonalElevation = 8.dp,
+        shadowElevation = 12.dp,
+        shape = RoundedCornerShape(20.dp),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(18.dp)
+                color = artPalette.primaryGlow.copy(alpha = 0.42f),
+                shape = RoundedCornerShape(20.dp)
             )
+            .pointerInput(track.id) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragAccum = 0f },
+                    onDragEnd = {
+                        if (dragAccum > 75f) onNext()
+                        else if (dragAccum < -75f) onPrevious()
+                        dragAccum = 0f
+                    },
+                    onHorizontalDrag = { _, dragAmount ->
+                        dragAccum += dragAmount
+                    }
+                )
+            }
             .clickable(onClick = onOpenNowPlaying)
             .testTag("mini_player_bar")
     ) {
-        Column {
+        Column(
+            modifier = Modifier.background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        artPalette.primaryGlow.copy(alpha = 0.22f),
+                        MaterialTheme.colorScheme.surfaceVariant,
+                        artPalette.secondaryGlow.copy(alpha = 0.16f)
+                    )
+                )
+            )
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -382,8 +411,8 @@ fun MiniPlayerBar(
                 ArtworkImage(
                     albumId = track.albumId,
                     contentDescription = track.title,
-                    modifier = Modifier.size(44.dp),
-                    cornerRadius = 10.dp
+                    modifier = Modifier.size(46.dp),
+                    cornerRadius = 11.dp
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -410,9 +439,9 @@ fun MiniPlayerBar(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(artPalette.primaryGlow),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -435,14 +464,16 @@ fun MiniPlayerBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.5.dp)
-                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                    .height(3.dp)
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
-                        .height(2.5.dp)
-                        .background(MaterialTheme.colorScheme.primary)
+                        .height(3.dp)
+                        .background(
+                            Brush.horizontalGradient(listOf(artPalette.primaryGlow, artPalette.secondaryGlow))
+                        )
                 )
             }
         }
