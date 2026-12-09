@@ -1,0 +1,6 @@
+{
+  "name": "Rhythm",
+  "description": "נגן מוזיקה חכם הפועל מקומית על המכשיר עם ניתוח סולמות, שטייגערים ומקאמים, זיהוי קצב, תיקון תגיות, אקולייזר והמלצות מותאמות אישית.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
